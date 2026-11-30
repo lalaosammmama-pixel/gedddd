@@ -31,7 +31,7 @@ jobs:
 
   build-windows:
     name: Windows x64 .geode
-    runs-on: windows-latest
+    runs-on: windows-2022
     needs: build-linux-input
     steps:
       - name: Checkout build scripts
@@ -52,6 +52,7 @@ jobs:
           set -euo pipefail
           cp upstream/CMakeLists.txt upstream/mod.json upstream/about.md upstream/changelog.md upstream/logo.png .
           cp -R upstream/src upstream/resources .
+          rm -rf upstream
           python -m json.tool mod.json > /dev/null
       - name: Build against Geode 6.1.0 / GD 2.2091
         id: build
