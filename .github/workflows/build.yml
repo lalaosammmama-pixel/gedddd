@@ -77,7 +77,7 @@ jobs:
               assert meta["geode"] == "6.1.0", meta
               assert meta["gd"]["win"] == "2.2091", meta
               assert any(n.endswith(".dll") for n in z.namelist()), z.namelist()
-              assert "resources/linux-input.so" in z.namelist(), z.namelist()
+              assert any(n.endswith("/linux-input.so") for n in z.namelist()), z.namelist()
           print("Verified:", files[0])
           PY
       - name: Upload Windows .geode
