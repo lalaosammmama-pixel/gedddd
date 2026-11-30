@@ -1,0 +1,86 @@
+name: Build Click Between Frames for GD 2.2091
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-linux-input:
+    name: Build Linux input helper
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout build scripts
+        uses: actions/checkout@v4
+      - name: Fetch upstream CBF source and compile Linux helper
+        shell: bash
+        run: |
+          set -euo pipefail
+          git clone --depth 1 --branch master https://github.com/theyareonit/Click-Between-Frames.git upstream
+          mkdir -p upstream/resources
+          g++ -O2 -o upstream/resources/linux-input.so upstream/src/linux/linux-input.cpp
+      - name: Upload Linux helper
+        uses: actions/upload-artifact@v4
+        with:
+          name: cbf-linux-input
+          path: upstream/resources/linux-input.so
+          if-no-files-found: error
+
+  build-windows:
+    name: Windows x64 .geode
+    runs-on: windows-latest
+    needs: build-linux-input
+    steps:
+      - name: Checkout build scripts
+        uses: actions/checkout@v4
+      - name: Fetch official CBF source
+        shell: bash
+        run: |
+          set -euo pipefail
+          git clone --depth 1 --branch master https://github.com/theyareonit/Click-Between-Frames.git upstream
+      - name: Download Linux helper
+        uses: actions/download-artifact@v4
+        with:
+          name: cbf-linux-input
+          path: upstream/resources
+      - name: Prepare source tree
+        shell: bash
+        run: |
+          set -euo pipefail
+          cp upstream/CMakeLists.txt upstream/mod.json upstream/about.md upstream/changelog.md upstream/logo.png .
+          cp -R upstream/src upstream/resources .
+          python -m json.tool mod.json > /dev/null
+      - name: Build against Geode 6.1.0 / GD 2.2091
+        id: build
+        uses: geode-sdk/build-geode-mod@main
+        with:
+          sdk: given
+          target: Win64
+      - name: Verify the generated package
+        shell: bash
+        env:
+          OUTPUT_DIR: ${{ steps.build.outputs.build-output }}
+        run: |
+          python - <<'PY'
+          import glob, json, os, zipfile
+          files = glob.glob(os.path.join(os.environ["OUTPUT_DIR"], "*.geode"))
+          if len(files) != 1:
+              raise SystemExit(f"Expected one .geode package, found: {files}")
+          with zipfile.ZipFile(files[0]) as z:
+              meta = json.loads(z.read("mod.json"))
+              assert meta["id"] == "syzzi.click_between_frames", meta
+              assert meta["geode"] == "6.1.0", meta
+              assert meta["gd"]["win"] == "2.2091", meta
+              assert any(n.endswith(".dll") for n in z.namelist()), z.namelist()
+              assert "resources/linux-input.so" in z.namelist(), z.namelist()
+          print("Verified:", files[0])
+          PY
+      - name: Upload Windows .geode
+        uses: actions/upload-artifact@v4
+        with:
+          name: Click-Between-Frames-GD-2.2091-Windows
+          path: ${{ steps.build.outputs.build-output }}/*.geode
+          if-no-files-found: error
